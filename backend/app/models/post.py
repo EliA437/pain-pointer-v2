@@ -28,5 +28,6 @@ class Post(Document):
         name = "posts"
         indexes = [
             IndexModel([("niche_id", ASCENDING), ("reddit_id", ASCENDING)], unique=True),
-            IndexModel([("niche_id", ASCENDING), ("created_utc", DESCENDING)]),
+            # _id breaks ties between posts created in the same second, for stable pagination.
+            IndexModel([("niche_id", ASCENDING), ("created_utc", DESCENDING), ("_id", DESCENDING)]),
         ]

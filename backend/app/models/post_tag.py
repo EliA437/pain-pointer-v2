@@ -15,6 +15,11 @@ class PostTag(Document):
         name = "post_tags"
         indexes = [
             IndexModel(
-                [("analysis_id", ASCENDING), ("label", ASCENDING), ("created_utc", ASCENDING)]
+                [
+                    ("analysis_id", ASCENDING),
+                    ("label", ASCENDING),
+                    ("created_utc", ASCENDING),
+                    ("_id", ASCENDING),
+                ]
             )
         ]
