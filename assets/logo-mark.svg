@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48" width="48" height="48" role="img" aria-label="PainPointer">
+  <rect width="48" height="48" rx="6" fill="#2B50C8"/>
+  <path d="M14 11v26l6.6-5.6 4.1 8.9 4.6-2.1-4.1-8.7H34L14 11Z" fill="#FFFFFF"/>
+  <circle cx="35" cy="13" r="5.5" fill="#F2A272" stroke="#2B50C8" stroke-width="2"/>
+</svg>

@@ -3,6 +3,7 @@ node_modules/
 .env
 .env.*
 !.env.example
+!frontend/.env.development
 .venv/
 dist/
 __pycache__/
