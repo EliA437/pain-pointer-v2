@@ -33,4 +33,10 @@ class Job(Document):
         indexes = [
             IndexModel([("user_id", ASCENDING), ("created_at", DESCENDING)]),
             IndexModel([("finished_at", ASCENDING)], expireAfterSeconds=JOB_RETENTION_SECONDS),
+            # At most one queued/running job per niche and kind; makes the 409 check atomic.
+            IndexModel(
+                [("niche_id", ASCENDING), ("kind", ASCENDING)],
+                unique=True,
+                partialFilterExpression={"status": {"$in": ["queued", "running"]}},
+            ),
         ]

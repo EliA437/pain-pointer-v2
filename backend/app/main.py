@@ -4,7 +4,7 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.middleware.cors import CORSMiddleware
 
-from app.api.routes import auth, me, niches
+from app.api.routes import auth, jobs, me, niches
 from app.core.config import get_settings
 from app.core.db import init_db
 
@@ -32,6 +32,7 @@ def create_app() -> FastAPI:
     app.include_router(auth.router)
     app.include_router(me.router)
     app.include_router(niches.router)
+    app.include_router(jobs.router)
 
     @app.get("/healthz")
     async def healthz() -> dict[str, str]:
