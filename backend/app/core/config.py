@@ -23,6 +23,8 @@ class Settings(BaseSettings):
     sqs_queue_url: str = ""
     aws_region: str = "us-east-1"
     aws_endpoint_url: str | None = None
+    archive_base_url: str = "https://arctic-shift.photon-reddit.com"
+    archive_min_interval: float = 1.0
 
     @property
     def secure_cookies(self) -> bool:

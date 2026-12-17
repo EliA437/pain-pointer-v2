@@ -5,6 +5,7 @@ import signal
 from app.core.config import get_settings
 from app.core.db import init_db
 from app.services.queue import VISIBILITY_TIMEOUT, get_sqs_client
+from app.worker import registry  # noqa: F401  (registers the job handlers)
 from app.worker.processor import process_message
 
 log = logging.getLogger("worker")
