@@ -1,0 +1,34 @@
+from functools import lru_cache
+from pathlib import Path
+
+from pydantic_settings import BaseSettings, SettingsConfigDict
+
+BACKEND_DIR = Path(__file__).resolve().parents[2]
+
+
+class Settings(BaseSettings):
+    model_config = SettingsConfigDict(
+        env_file=BACKEND_DIR / ".env", env_file_encoding="utf-8", extra="ignore"
+    )
+
+    mongodb_uri: str
+    mongodb_db: str = "pain-pointer"
+    jwt_secret: str
+    google_client_id: str
+    google_client_secret: str
+    api_url: str = "http://localhost:8000"
+    frontend_url: str = "http://localhost:5173"
+    openai_api_key: str = ""
+    openai_model: str = ""
+    sqs_queue_url: str = ""
+    aws_region: str = "us-east-1"
+    aws_endpoint_url: str | None = None
+
+    @property
+    def secure_cookies(self) -> bool:
+        return self.api_url.startswith("https://")
+
+
+@lru_cache
+def get_settings() -> Settings:
+    return Settings()

@@ -14,7 +14,7 @@ dependencies = [
     "httpx>=0.29.0",
     "openai>=3.72.0",
     "pydantic-settings>=2.16.4",
-    "pyjwt>=2.15.1",
+    "pyjwt[crypto]>=2.15.1",
     "pymongo>=4.20.3",
     "structlog>=26.1.0",
     "uvicorn[standard]>=0.58.0",
@@ -43,4 +43,7 @@ plugins = ["pydantic.mypy"]
 
 [tool.pytest.ini_options]
 asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "session"
+asyncio_default_test_loop_scope = "session"
 testpaths = ["tests"]
+pythonpath = ["."]
