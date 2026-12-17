@@ -6,8 +6,8 @@ from fastapi import APIRouter, HTTPException, status
 from pymongo.errors import DuplicateKeyError
 
 from app.api.deps import CurrentUser, OwnedNiche, get_owned_niche
-from app.models import Job
-from app.schemas.job import JobCreate, JobOut
+from app.models import Job, Niche
+from app.schemas.job import JobCreate, JobOut, QueueInfo
 from app.services import queue
 
 router = APIRouter(tags=["jobs"])
@@ -56,11 +56,32 @@ async def get_job(job_id: PydanticObjectId, user: CurrentUser) -> JobOut:
 
 
 @router.get("/niches/{niche_id}/jobs", response_model=list[JobOut])
-async def list_niche_jobs(niche: OwnedNiche) -> list[JobOut]:
+async def list_niche_jobs(niche: OwnedNiche, user: CurrentUser) -> list[JobOut]:
     jobs = (
         await Job.find(Job.niche_id == niche.id)
         .sort("-created_at")
         .limit(RECENT_JOBS_LIMIT)
         .to_list()
     )
-    return [job_out(j) for j in jobs]
+    out = [job_out(j) for j in jobs]
+    waiting = [o for o in out if o.status == "queued"]
+    if waiting:
+        running = await Job.find_one(Job.status == "running")
+        running_niche = None
+        running_progress = None
+        if running is not None:
+            running_progress = round(running.progress / running.total * 100) if running.total else 0
+            if running.user_id == user.id:
+                owned = await Niche.get(running.niche_id)
+                running_niche = owned.name if owned else None
+        for o in waiting:
+            ahead = await Job.find(
+                {"status": {"$in": ["queued", "running"]}, "created_at": {"$lt": o.created_at}}
+            ).count()
+            o.queue = QueueInfo(
+                ahead=ahead,
+                running_kind=running.kind if running else None,
+                running_niche=running_niche,
+                running_progress=running_progress,
+            )
+    return out

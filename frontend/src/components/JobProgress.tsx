@@ -1,6 +1,38 @@
 import type { Job } from '../api/hooks'
 import { isActive } from '../api/hooks'
 
+const RUNNING: Record<Job['kind'], string> = {
+  collect: 'collecting posts',
+  analyze: 'analyzing posts',
+  themes: 'updating themes',
+}
+
+function QueueHelp({ job }: { job: Job }) {
+  const q = job.queue
+  const ahead = q?.ahead ?? 0
+  const what = q?.running_kind ? RUNNING[q.running_kind] : null
+  const where = q?.running_niche ? ` for “${q.running_niche}”` : ''
+  return (
+    <span className="help">
+      <button type="button" className="help-btn" aria-label="Why is this queued?">?</button>
+      <span className="help-pop" role="tooltip">
+        <strong>Waiting for its turn</strong>
+        <p>
+          The worker runs one job at a time so we stay within the data source's rate limits and keep API costs
+          predictable. Yours starts automatically as soon as the jobs ahead of it finish.
+        </p>
+        <p>
+          {what
+            ? <>Right now it is {what}{where}{q?.running_progress != null ? ` (${q.running_progress}% done)` : ''}.</>
+            : 'The worker is picking up the next job.'}
+          {ahead > 1 && <> {ahead - 1} more {ahead - 1 === 1 ? 'job is' : 'jobs are'} queued before yours.</>}
+        </p>
+        {q?.running_progress != null && <span className="mini-track"><i style={{ width: `${q.running_progress}%` }} /></span>}
+      </span>
+    </span>
+  )
+}
+
 const NAMES: Record<Job['kind'], string> = {
   collect: 'Collecting posts',
   analyze: 'Analyzing',
@@ -27,7 +59,14 @@ export function JobProgress({ jobs }: { jobs: Job[] }) {
                 <div className="progress-track" role="progressbar" aria-valuenow={pct} aria-valuemin={0} aria-valuemax={100} aria-label={NAMES[job.kind]}>
                   <div className="progress-fill" style={{ width: `${job.status === 'queued' ? 0 : pct}%` }} />
                 </div>
-                <span className="progress-meta">{job.status === 'queued' ? 'Queued' : `${pct}%`}</span>
+                <span className="progress-meta">
+                  {job.status === 'queued' ? (
+                    <span className="queue-note">
+                      Queued{job.queue && job.queue.ahead > 0 ? ` · #${job.queue.ahead + 1}` : ''}
+                      <QueueHelp job={job} />
+                    </span>
+                  ) : `${pct}%`}
+                </span>
               </div>
             )
           })}

@@ -93,3 +93,20 @@ async def test_job_is_marked_failed_when_queue_is_down(make_client, user_a, sqs,
 async def test_requires_sign_in(make_client):
     async with make_client() as client:
         assert (await client.post("/jobs", json={})).status_code == 401
+
+
+async def test_queued_job_reports_what_is_ahead_of_it(make_client, user_a, user_b, sqs):
+    async with make_client(user_a) as alice, make_client(user_b) as bob:
+        a_niche = await make_niche(alice)
+        b_niche = await make_niche(bob)
+        first = await bob.post("/jobs", json={"niche_id": b_niche, "kind": "collect"})
+        await Job.find_one(Job.id == PydanticObjectId(first.json()["id"])).update(
+            {"$set": {"status": "running", "progress": 35, "total": 70}}
+        )
+        await alice.post("/jobs", json={"niche_id": a_niche, "kind": "analyze"})
+        jobs = (await alice.get(f"/niches/{a_niche}/jobs")).json()
+    queue_info = jobs[0]["queue"]
+    assert queue_info["ahead"] == 1
+    assert queue_info["running_kind"] == "collect"
+    assert queue_info["running_progress"] == 50
+    assert queue_info["running_niche"] is None  # belongs to another user, so it stays private

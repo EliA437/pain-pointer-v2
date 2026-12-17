@@ -384,6 +384,7 @@ export interface components {
             started_at: string | null;
             /** Finished At */
             finished_at: string | null;
+            queue?: components["schemas"]["QueueInfo"] | null;
         };
         /** NicheCreate */
         NicheCreate: {
@@ -462,6 +463,20 @@ export interface components {
         };
         /** @example 5eb7cf5a86d9755df3a6c593 */
         PydanticObjectId: string;
+        /**
+         * QueueInfo
+         * @description Why a queued job has not started yet. Other users' details are never exposed.
+         */
+        QueueInfo: {
+            /** Ahead */
+            ahead: number;
+            /** Running Kind */
+            running_kind: ("collect" | "analyze" | "themes") | null;
+            /** Running Niche */
+            running_niche: string | null;
+            /** Running Progress */
+            running_progress: number | null;
+        };
         /** ThemeItem */
         ThemeItem: {
             /** Title */

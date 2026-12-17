@@ -158,7 +158,7 @@ button { font: inherit; }
 .progress-name { width: 150px; font-weight: 550; flex: none; }
 .progress-track { flex: 1; height: 6px; background: #e8eefb; border-radius: 3px; overflow: hidden; }
 .progress-fill { height: 100%; background: var(--accent); border-radius: 3px; transition: width 0.4s ease; }
-.progress-meta { width: 120px; text-align: right; color: var(--text-3); font-variant-numeric: tabular-nums; flex: none; }
+.progress-meta { width: 180px; display: flex; justify-content: flex-end; color: var(--text-3); font-variant-numeric: tabular-nums; flex: none; }
 .alert { padding: 10px 14px; border-radius: var(--radius); background: var(--danger-soft); border: 1px solid #fecdca; color: var(--danger); font-size: 13px; }
 
 /* Themes */
@@ -194,3 +194,25 @@ button { font: inherit; }
 .spinner { width: 18px; height: 18px; border: 2px solid var(--border); border-top-color: var(--accent); border-radius: 50%; animation: spin 0.7s linear infinite; }
 @keyframes spin { to { transform: rotate(360deg); } }
 .loading { display: grid; place-items: center; padding: 64px; }
+
+/* Queue explanation */
+.queue-note { display: inline-flex; align-items: center; gap: 8px; }
+.help { position: relative; display: inline-flex; }
+.help-btn {
+  all: unset; box-sizing: border-box; width: 20px; height: 20px; border-radius: 50%; cursor: help;
+  display: inline-grid; place-items: center; background: #fdf1d3; color: #8a5b00;
+  border: 1px solid #f0d28a; font-size: 12px; font-weight: 700; line-height: 1;
+}
+.help-btn:hover, .help-btn:focus-visible { background: #fae6b0; }
+.help-btn:focus-visible { box-shadow: var(--shadow-focus); }
+.help-pop {
+  position: absolute; right: -8px; top: calc(100% + 10px); z-index: 20; width: 300px;
+  background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius);
+  box-shadow: var(--shadow-md); padding: 12px 14px; text-align: left; font-size: 13px; color: var(--text-2);
+  opacity: 0; visibility: hidden; transform: translateY(-2px); transition: opacity 0.12s, transform 0.12s, visibility 0.12s;
+}
+.help:hover .help-pop, .help:focus-within .help-pop { opacity: 1; visibility: visible; transform: none; }
+.help-pop strong { display: block; color: var(--text); font-size: 13px; margin-bottom: 4px; }
+.help-pop p + p { margin-top: 6px; }
+.mini-track { height: 4px; background: #e8eefb; border-radius: 2px; margin-top: 8px; overflow: hidden; }
+.mini-track i { display: block; height: 100%; background: var(--accent); }
