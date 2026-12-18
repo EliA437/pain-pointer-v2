@@ -1,12 +1,12 @@
 import { Link, useParams } from 'react-router-dom'
 import { ApiError } from '../api/client'
-import { isActive, useAnalysis, useCategories, useMe, useNiche, useNicheJobs, useStartJob, useThemes, type JobKind } from '../api/hooks'
+import { isActive, useAnalysis, useCategories, useMe, useNiche, useNicheJobs, useNicheStats, useStartJob, useThemes, type JobKind } from '../api/hooks'
 import { CategoryChart } from '../components/CategoryChart'
 import { JobProgress } from '../components/JobProgress'
 import { PainPointTable } from '../components/PainPointTable'
 import { StatTile } from '../components/StatTile'
 import { ThemeCards } from '../components/ThemeCards'
-import { formatNumber, timeAgo } from '../lib/format'
+import { formatNumber, plural, timeAgo } from '../lib/format'
 
 export function NicheDashboard() {
   const { id = '' } = useParams()
@@ -15,6 +15,7 @@ export function NicheDashboard() {
   const analysis = useAnalysis(id)
   const categories = useCategories(id)
   const themes = useThemes(id)
+  const stats = useNicheStats(id)
   const start = useStartJob(id)
   const demo = useMe().data?.demo ?? false
 
@@ -36,6 +37,7 @@ export function NicheDashboard() {
   const run = (kind: JobKind) => start.mutate(kind)
   const a = analysis.data
   const topCategory = categories.data?.[0]
+  const collected = stats.data?.post_count ?? 0
 
   return (
     <div className="stack">
@@ -52,14 +54,14 @@ export function NicheDashboard() {
             <div className="row">
               <button className="btn" disabled={busy('collect')} onClick={() => run('collect')}>Collect posts</button>
               <button className="btn" disabled={busy('themes')} onClick={() => run('themes')}>Update themes</button>
-              <button className="btn btn-primary" disabled={busy('analyze')} onClick={() => run('analyze')}>Analyze</button>
+              <button className="btn btn-primary" disabled={busy('analyze')} onClick={() => run('analyze')}>{a ? 'Reanalyze' : 'Analyze'}</button>
             </div>
           )}
         </div>
       </div>
 
       {start.error && <div className="alert" role="alert">{start.error instanceof ApiError && start.error.status === 409 ? 'That job is already running.' : start.error.message}</div>}
-      <JobProgress jobs={jobList} />
+      <JobProgress jobs={jobList} postCount={stats.data?.post_count} painPoints={a?.pain_points.length} />
 
       {analysis.isPending ? (
         <div className="loading"><div className="spinner" role="status" aria-label="Loading" /></div>
@@ -81,13 +83,28 @@ export function NicheDashboard() {
         <>
           <div className="card">
             <div className="empty">
-              <h3>No analysis yet</h3>
-              <p>First collect posts from {niche.data.subreddits.map((s) => `r/${s}`).join(', ')}, then run an analysis to see the pain points people describe.</p>
-              {!demo && (
-                <div className="row">
-                  <button className="btn" disabled={busy('collect')} onClick={() => run('collect')}>1. Collect posts</button>
-                  <button className="btn btn-primary" disabled={busy('analyze')} onClick={() => run('analyze')}>2. Analyze</button>
-                </div>
+              {collected > 0 ? (
+                <>
+                  <h3>{plural(collected, 'post')} collected, ready to analyze</h3>
+                  <p>Next step: run an analysis to group them into the pain points people describe.</p>
+                  {!demo && (
+                    <div className="row">
+                      <button className="btn btn-primary" disabled={busy('analyze')} onClick={() => run('analyze')}>Analyze {formatNumber(collected)} posts</button>
+                      <button className="btn" disabled={busy('collect')} onClick={() => run('collect')}>Collect again</button>
+                    </div>
+                  )}
+                </>
+              ) : (
+                <>
+                  <h3>No analysis yet</h3>
+                  <p>First collect posts from {niche.data.subreddits.map((s) => `r/${s}`).join(', ')}, then run an analysis to see the pain points people describe.</p>
+                  {!demo && (
+                    <div className="row">
+                      <button className="btn" disabled={busy('collect')} onClick={() => run('collect')}>1. Collect posts</button>
+                      <button className="btn btn-primary" disabled={busy('analyze')} onClick={() => run('analyze')}>2. Analyze</button>
+                    </div>
+                  )}
+                </>
               )}
             </div>
           </div>

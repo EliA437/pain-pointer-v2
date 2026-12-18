@@ -102,6 +102,9 @@ button { font: inherit; }
 .field { display: flex; flex-direction: column; gap: 6px; }
 .label { font-weight: 550; font-size: 13px; }
 .hint { color: var(--text-3); font-size: 12px; }
+.help-text { display: flex; flex-direction: column; gap: 6px; color: var(--text-2); font-size: 13px; line-height: 1.5; }
+.help-text code { background: var(--hairline); padding: 1px 5px; border-radius: 3px; font-size: 12px; }
+.help-text a { font-weight: 550; }
 .error-text { color: var(--danger); font-size: 13px; }
 .input {
   height: 38px; padding: 0 12px; border: 1px solid var(--border-strong); border-radius: var(--radius);
@@ -160,8 +163,9 @@ button { font: inherit; }
 .progress-name { width: 150px; font-weight: 550; flex: none; }
 .progress-track { flex: 1; height: 6px; background: #fbe6e9; border-radius: 3px; overflow: hidden; }
 .progress-fill { height: 100%; background: var(--accent); border-radius: 3px; transition: width 0.4s ease; }
+.done-note { color: var(--text-2); white-space: nowrap; }
 .progress-fill.paused { background: var(--text-3); }
-.progress-meta { width: 180px; display: flex; align-items: center; gap: 10px; justify-content: flex-end; color: var(--text-3); font-variant-numeric: tabular-nums; flex: none; }
+.progress-meta { min-width: 180px; display: flex; align-items: center; gap: 10px; justify-content: flex-end; color: var(--text-3); font-variant-numeric: tabular-nums; flex: none; }
 .alert { padding: 10px 14px; border-radius: var(--radius); background: var(--danger-soft); border: 1px solid #fecdca; color: var(--danger); font-size: 13px; }
 
 /* Themes */

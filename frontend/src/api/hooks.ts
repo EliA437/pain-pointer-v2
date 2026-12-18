@@ -159,6 +159,13 @@ export function useAnalysis(nicheId: string) {
   })
 }
 
+export function useNicheStats(nicheId: string) {
+  return useQuery({
+    queryKey: ['insights', nicheId, 'stats'],
+    queryFn: async () => unwrap(await api.GET('/niches/{niche_id}/stats', path(nicheId))),
+  })
+}
+
 export function useCategories(nicheId: string) {
   return useQuery({
     queryKey: ['insights', nicheId, 'categories'],

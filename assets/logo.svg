@@ -1,8 +1,3 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 232 48" width="232" height="48" role="img" aria-label="PainPointer">
-  <rect width="48" height="48" rx="6" fill="#CC4F5C"/>
-  <circle cx="24" cy="24" r="17" fill="#FFFFFF"/>
-  <circle cx="24" cy="24" r="12.5" fill="#CC4F5C"/>
-  <circle cx="24" cy="24" r="8" fill="#FFFFFF"/>
-  <circle cx="24" cy="24" r="3.6" fill="#CC4F5C"/>
-  <text x="62" y="33" font-family="Inter, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="27" font-weight="650" letter-spacing="-0.6" fill="#101828">Pain<tspan fill="#CC4F5C">Pointer</tspan></text>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 172 48" width="172" height="48" role="img" aria-label="PainPointer">
+  <text x="0" y="33" font-family="Inter, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="27" font-weight="650" letter-spacing="-0.6" fill="#101828">Pain<tspan fill="#CC4F5C">Pointer</tspan></text>
 </svg>

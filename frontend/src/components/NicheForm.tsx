@@ -3,6 +3,7 @@ import { useCreateNiche } from '../api/hooks'
 
 const SUBREDDIT = /^[A-Za-z0-9_]{3,21}$/
 const MAX = 5
+const SUBREDDIT_DIRECTORY = 'https://www.reddit.com/subreddits/'
 
 function clean(raw: string) {
   return raw.trim().replace(/^\/?r\//i, '')
@@ -57,8 +58,8 @@ export function NicheForm({ onDone }: { onDone: () => void }) {
       </div>
       <div className="card-body stack" style={{ gap: 18 }}>
         <div className="field">
-          <label className="label" htmlFor="niche-name">Name</label>
-          <input id="niche-name" className="input" value={name} onChange={(e) => setName(e.target.value)} placeholder="e.g. Indie SaaS founders" maxLength={80} autoFocus />
+          <label className="label" htmlFor="niche-name">Niche name</label>
+          <input id="niche-name" className="input" value={name} onChange={(e) => setName(e.target.value)} placeholder="What do you want to call this niche?" maxLength={80} autoFocus />
         </div>
         <div className="field">
           <label className="label" htmlFor="niche-subs">Subreddits</label>
@@ -69,9 +70,22 @@ export function NicheForm({ onDone }: { onDone: () => void }) {
                 <button type="button" aria-label={`Remove r/${s}`} onClick={() => setSubs(subs.filter((x) => x !== s))}>×</button>
               </span>
             ))}
-            <input id="niche-subs" value={draft} onChange={(e) => setDraft(e.target.value)} onKeyDown={onKey} onBlur={() => draft && add(draft)} placeholder={subs.length ? '' : 'Type a name and press Enter'} />
+            <input id="niche-subs" value={draft} onChange={(e) => setDraft(e.target.value)} onKeyDown={onKey} onBlur={() => draft && add(draft)} placeholder={subs.length ? 'Add another, then press Enter' : 'e.g. SaaS (then press Enter)'} />
           </div>
-          <span className="hint">Up to {MAX}. Press Enter or comma after each one.</span>
+          <div className="help-text">
+            <p>
+              Type the subreddits <strong>one at a time</strong>, and press <strong>Enter</strong> after each
+              one to add it (up to {MAX}). Each one appears as a tag above the box.
+            </p>
+            <p>
+              Writing <code>r/</code> in front is optional: <code>r/SaaS</code> and <code>SaaS</code> both work.
+            </p>
+            <p>
+              Not sure what to enter?{' '}
+              <a href={SUBREDDIT_DIRECTORY} target="_blank" rel="noreferrer">Browse or search subreddits on Reddit</a>
+              , then copy a name and paste it here.
+            </p>
+          </div>
         </div>
         {error && <p className="error-text" role="alert">{error}</p>}
         <div className="row" style={{ justifyContent: 'flex-end' }}>

@@ -145,16 +145,16 @@ The key design choice: **the API never does slow work.** Clicking Analyze create
 | Arctic Shift archive + httpx | The Reddit data source. A public archive of Reddit posts and comments that needs no API key. Requests are date-bounded and rate-limited (about 1 per second) to be polite. |
 | OpenAI API (structured outputs) | Reads posts in batches and extracts candidate pain points, then runs a second pass that merges duplicates into scored pain points with categories. Daily "themes" are generated the same way. Token usage is recorded on each job. |
 
-**Pause and resume.** Jobs can take a while, so they can be stopped and continued without losing work:
+**Cancel and restart.** Jobs can take a while, so they can be cancelled and restarted without redoing everything:
 
-- Each job saves a checkpoint as it goes (finished subreddits for Collect, finished OpenAI batches for Analyze). Resuming skips that work, so you don't re-pay for it.
-- The open site pings the API every 15 seconds. When you close or reload the tab, a beacon pauses your running jobs immediately. If the pings just stop (crash, laptop asleep), the worker pauses the job itself after `JOB_HEARTBEAT_TIMEOUT` seconds (default 120; set it to `0` to turn this off if you call the API without the frontend).
-- Paused jobs show a **Resume** button, and pressing Collect or Analyze again also continues a paused job.
+- Each job saves a checkpoint as it goes (finished subreddits for Collect, finished OpenAI batches for Analyze). Restarting skips that work, so you don't re-pay for it. Work in the middle of a step (the subreddit or batch in progress) is redone.
+- The open site pings the API every 15 seconds. When you close or reload the tab, a beacon cancels your running jobs immediately. If the pings just stop (crash, laptop asleep), the worker cancels the job itself after `JOB_HEARTBEAT_TIMEOUT` seconds (default 120; set it to `0` to turn this off if you call the API without the frontend).
+- Cancelled jobs show a **Restart** button, and pressing Collect or Analyze again also restarts a cancelled job.
 - If the worker itself is killed mid-job, SQS redelivers the message after the visibility timeout (10 minutes) and the job continues, resuming from its last checkpoint.
 
 **What each job does**
 
-- **Collect:** downloads recent posts and their top comments for a niche's subreddits from the archive and stores them in MongoDB.
+- **Collect:** downloads the last 14 days of posts from the archive into MongoDB. Top comments for the 15 most-discussed new posts per subreddit are optional (`COLLECT_COMMENTS=true`); they're off by default because the archive rate-limits comment lookups and the analysis works from the posts themselves. The first run fetches the whole window. After that, each niche remembers when every subreddit was last collected, so a re-run only fetches from about 2 days before then (to refresh scores) and (with comments on) skips lookups for posts that already have them. That makes repeat runs take seconds instead of minutes.
 - **Analyze:** sends the stored posts to OpenAI to extract pain points, merges duplicates, scores them by mentions, and saves a new analysis.
 - **Themes:** summarizes the day's top themes for the niche.
 
