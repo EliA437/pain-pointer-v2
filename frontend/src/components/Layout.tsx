@@ -1,6 +1,6 @@
 import { NavLink, Navigate, Outlet, useNavigate } from 'react-router-dom'
 import { ApiError } from '../api/client'
-import { useLogout, useMe } from '../api/hooks'
+import { useJobPresence, useLogout, useMe } from '../api/hooks'
 import { Logo } from './Logo'
 
 const REPO_URL = 'https://github.com/EliA437/pain-pointer-v2'
@@ -9,6 +9,7 @@ export function Layout() {
   const me = useMe()
   const logout = useLogout()
   const navigate = useNavigate()
+  useJobPresence(me.data !== undefined && !me.data.demo)
 
   if (me.isPending) return <div className="loading"><div className="spinner" role="status" aria-label="Loading" /></div>
   if (me.error instanceof ApiError && me.error.status === 401) return <Navigate to="/login" replace />

@@ -11,7 +11,7 @@ from app.core.config import get_settings
 from app.models import Analysis, Job, Niche, Post, PostTag
 from app.models.analysis import Category, PainPoint
 from app.services.llm import get_openai_client, parse_structured, record_usage
-from app.worker.handlers import advance
+from app.worker.handlers import JobPaused, advance, pause_point, save_checkpoint, should_pause
 
 log = logging.getLogger(__name__)
 
@@ -163,14 +163,38 @@ async def run_analysis(job: Job, client: Any = None) -> None:
         raise ValueError("No posts collected yet; run a collect job first")
 
     batches = [posts[i : i + BATCH_SIZE] for i in range(0, len(posts), BATCH_SIZE)]
-    await Job.find_one(Job.id == job.id).update(
-        {"$set": {"progress": 0, "total": len(batches) + 1, "input_tokens": 0, "output_tokens": 0}}
-    )
+
+    # A resumed job keeps the batches it already paid for, unless the posts changed since.
+    fingerprint = [str(p.id) for p in posts]
+    saved: dict[str, Any] = {}
+    if job.checkpoint.get("post_ids") == fingerprint:
+        saved = dict(job.checkpoint.get("batches", {}))
+    reused = {int(i): BatchResult.model_validate(r) for i, r in saved.items()}
+    if reused:
+        await Job.find_one(Job.id == job.id).update(
+            {"$set": {"progress": len(reused), "total": len(batches) + 1}}
+        )
+    else:
+        await Job.find_one(Job.id == job.id).update(
+            {
+                "$set": {
+                    "progress": 0,
+                    "total": len(batches) + 1,
+                    "input_tokens": 0,
+                    "output_tokens": 0,
+                    "checkpoint": {"post_ids": fingerprint, "batches": {}},
+                }
+            }
+        )
 
     semaphore = asyncio.Semaphore(CONCURRENCY)
 
-    async def analyze_batch(batch: list[Post]) -> tuple[list[Post], BatchResult]:
+    async def analyze_batch(index: int, batch: list[Post]) -> tuple[list[Post], BatchResult] | None:
+        if index in reused:
+            return batch, reused[index]
         async with semaphore:
+            if await should_pause(job):
+                return None
             result, usage = await parse_structured(
                 client,
                 instructions=ANALYZE_INSTRUCTIONS,
@@ -178,11 +202,16 @@ async def run_analysis(job: Job, client: Any = None) -> None:
                 schema=BatchResult,
             )
         await record_usage(job, usage)
+        await save_checkpoint(job, **{f"batches.{index}": result.model_dump(mode="json")})
         await advance(job)
         return batch, result
 
-    results = await asyncio.gather(*(analyze_batch(b) for b in batches))
-    candidates = combine_candidates(list(results))
+    outcomes = await asyncio.gather(*(analyze_batch(i, b) for i, b in enumerate(batches)))
+    if any(o is None for o in outcomes):
+        raise JobPaused
+    results = [o for o in outcomes if o is not None]
+    await pause_point(job)
+    candidates = combine_candidates(results)
 
     merge: MergeResult | None = None
     if candidates and (len(batches) > 1 or len(candidates) > MAX_FINAL_LABELS):

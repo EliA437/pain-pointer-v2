@@ -1,5 +1,8 @@
 <p align="center">
-  <img src="assets/logo.svg" alt="PainPointer" height="56">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="assets/logo-dark.svg">
+    <img src="assets/logo.svg" alt="PainPointer" height="56">
+  </picture>
 </p>
 
 <p align="center">Reddit pain-point discovery: collect posts, group them into scored pain points with OpenAI, and see trends over time.</p>
@@ -141,6 +144,13 @@ The key design choice: **the API never does slow work.** Clicking Analyze create
 | Worker process | Long-polls the queue and runs one handler per job kind (`registry.py`). Handlers are safe to run twice, because SQS can deliver a message more than once. It finishes the current job before exiting. |
 | Arctic Shift archive + httpx | The Reddit data source. A public archive of Reddit posts and comments that needs no API key. Requests are date-bounded and rate-limited (about 1 per second) to be polite. |
 | OpenAI API (structured outputs) | Reads posts in batches and extracts candidate pain points, then runs a second pass that merges duplicates into scored pain points with categories. Daily "themes" are generated the same way. Token usage is recorded on each job. |
+
+**Pause and resume.** Jobs can take a while, so they can be stopped and continued without losing work:
+
+- Each job saves a checkpoint as it goes (finished subreddits for Collect, finished OpenAI batches for Analyze). Resuming skips that work, so you don't re-pay for it.
+- The open site pings the API every 15 seconds. When you close or reload the tab, a beacon pauses your running jobs immediately. If the pings just stop (crash, laptop asleep), the worker pauses the job itself after `JOB_HEARTBEAT_TIMEOUT` seconds (default 120; set it to `0` to turn this off if you call the API without the frontend).
+- Paused jobs show a **Resume** button, and pressing Collect or Analyze again also continues a paused job.
+- If the worker itself is killed mid-job, SQS redelivers the message after the visibility timeout (10 minutes) and the job continues, resuming from its last checkpoint.
 
 **What each job does**
 

@@ -29,6 +29,7 @@ class JobOut(BaseModel):
     total: int
     error: str | None
     attempts: int
+    pause_requested: bool
     input_tokens: int
     output_tokens: int
     created_at: datetime

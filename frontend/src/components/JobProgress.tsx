@@ -1,5 +1,5 @@
 import type { Job } from '../api/hooks'
-import { isActive } from '../api/hooks'
+import { isActive, usePauseJob, useResumeJob } from '../api/hooks'
 
 const RUNNING: Record<Job['kind'], string> = {
   collect: 'collecting posts',
@@ -41,7 +41,9 @@ const NAMES: Record<Job['kind'], string> = {
 
 /** Progress bars for running jobs, plus an alert for any kind whose latest run failed. */
 export function JobProgress({ jobs }: { jobs: Job[] }) {
-  const running = jobs.filter(isActive)
+  const pause = usePauseJob()
+  const resume = useResumeJob()
+  const running = jobs.filter((j) => isActive(j) || j.status === 'paused')
   const latest = new Map<Job['kind'], Job>()
   for (const job of jobs) if (!latest.has(job.kind)) latest.set(job.kind, job) // jobs arrive newest first
   const failed = [...latest.values()].filter((j) => j.status === 'failed')
@@ -57,7 +59,7 @@ export function JobProgress({ jobs }: { jobs: Job[] }) {
               <div className="progress-row" key={job.id}>
                 <span className="progress-name">{NAMES[job.kind]}</span>
                 <div className="progress-track" role="progressbar" aria-valuenow={pct} aria-valuemin={0} aria-valuemax={100} aria-label={NAMES[job.kind]}>
-                  <div className="progress-fill" style={{ width: `${job.status === 'queued' ? 0 : pct}%` }} />
+                  <div className={`progress-fill${job.status === 'paused' ? ' paused' : ''}`} style={{ width: `${job.status === 'queued' ? 0 : pct}%` }} />
                 </div>
                 <span className="progress-meta">
                   {job.status === 'queued' ? (
@@ -65,12 +67,27 @@ export function JobProgress({ jobs }: { jobs: Job[] }) {
                       Queued{job.queue && job.queue.ahead > 0 ? ` · #${job.queue.ahead + 1}` : ''}
                       <QueueHelp job={job} />
                     </span>
-                  ) : `${pct}%`}
+                  ) : job.status === 'paused' ? (
+                    <>
+                      <span className="queue-note">Paused · {pct}%</span>
+                      <button className="btn btn-sm" disabled={resume.isPending} onClick={() => resume.mutate(job.id)}>Resume</button>
+                    </>
+                  ) : job.pause_requested ? (
+                    <span className="queue-note">Pausing…</span>
+                  ) : (
+                    <>
+                      {pct}%
+                      <button className="btn btn-ghost btn-sm" disabled={pause.isPending} onClick={() => pause.mutate(job.id)}>Pause</button>
+                    </>
+                  )}
                 </span>
               </div>
             )
           })}
         </div>
+      )}
+      {(pause.error || resume.error) && (
+        <div className="alert" role="alert">{(pause.error ?? resume.error)?.message}</div>
       )}
       {failed.map((job) => (
         <div className="alert" key={job.id} role="alert">

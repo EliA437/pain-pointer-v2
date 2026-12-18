@@ -6,7 +6,7 @@ import {
   useQueryClient,
 } from '@tanstack/react-query'
 import { useEffect, useRef } from 'react'
-import { api, unwrap, unwrapOrNull, type Schemas } from './client'
+import { API_URL, api, unwrap, unwrapOrNull, type Schemas } from './client'
 
 export type Niche = Schemas['NicheOut']
 export type Job = Schemas['JobOut']
@@ -108,6 +108,46 @@ export function useStartJob(nicheId: string) {
       unwrap(await api.POST('/jobs', { body: { niche_id: nicheId, kind } })),
     onSuccess: () => qc.invalidateQueries({ queryKey: ['jobs', nicheId] }),
   })
+}
+
+export function usePauseJob() {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: async (id: string) =>
+      unwrap(await api.POST('/jobs/{job_id}/pause', { params: { path: { job_id: id } } })),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ['jobs'] }),
+  })
+}
+
+export function useResumeJob() {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: async (id: string) =>
+      unwrap(await api.POST('/jobs/{job_id}/resume', { params: { path: { job_id: id } } })),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ['jobs'] }),
+  })
+}
+
+const HEARTBEAT_MS = 15_000
+
+/**
+ * Tells the API the site is still open so running jobs keep going. When the tab closes or
+ * reloads, a beacon pauses them at once; if the pings just stop (crash, laptop asleep),
+ * the worker pauses them itself after a couple of minutes.
+ */
+export function useJobPresence(enabled: boolean) {
+  useEffect(() => {
+    if (!enabled) return
+    const ping = () => void api.POST('/jobs/heartbeat')
+    ping()
+    const timer = window.setInterval(ping, HEARTBEAT_MS)
+    const onPageHide = () => navigator.sendBeacon(`${API_URL}/jobs/pause`)
+    window.addEventListener('pagehide', onPageHide)
+    return () => {
+      window.clearInterval(timer)
+      window.removeEventListener('pagehide', onPageHide)
+    }
+  }, [enabled])
 }
 
 const path = (niche_id: string) => ({ params: { path: { niche_id } } })

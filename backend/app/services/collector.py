@@ -7,7 +7,7 @@ from pymongo import UpdateOne
 from app.models import Job, Niche, Post
 from app.models.post import Comment
 from app.services.archive import PAGE_SIZE, ArchiveSource, PostSource, RawPost
-from app.worker.handlers import advance
+from app.worker.handlers import advance, pause_point, save_checkpoint
 
 log = logging.getLogger(__name__)
 
@@ -93,12 +93,25 @@ async def run_collect(job: Job, source: PostSource | None = None) -> None:
     # Each subreddit is WINDOW_DAYS day-fetches plus up to COMMENT_POSTS comment lookups.
     steps_per_subreddit = WINDOW_DAYS + COMMENT_POSTS_PER_SUBREDDIT
     try:
-        # Reset first so a retry starts the progress bar from zero.
+        # A resumed job skips the subreddits it already finished.
+        finished = int(job.checkpoint.get("done_subreddits", 0))
         await Job.find_one(Job.id == job.id).update(
-            {"$set": {"progress": 0, "total": steps_per_subreddit * len(niche.subreddits)}}
+            {
+                "$set": {
+                    "progress": steps_per_subreddit * finished,
+                    "total": steps_per_subreddit * len(niche.subreddits),
+                }
+            }
         )
-        step = lambda: advance(job)  # noqa: E731
+
+        async def step() -> None:
+            await pause_point(job)
+            await advance(job)
+
         for done, subreddit in enumerate(niche.subreddits):
+            if done < finished:
+                continue
+            await pause_point(job)
             posts = await fetch_subreddit_posts(source, subreddit, since, on_step=step)
             busiest = sorted(
                 (p for p in posts if p.num_comments > 0),
@@ -107,6 +120,7 @@ async def run_collect(job: Job, source: PostSource | None = None) -> None:
             )[:COMMENT_POSTS_PER_SUBREDDIT]
             comments: dict[str, list[Comment]] = {}
             for post in busiest:
+                await pause_point(job)
                 comments[post.reddit_id] = await source.fetch_top_comments(post.reddit_id)
                 await advance(job)
             if posts:
@@ -118,6 +132,7 @@ async def run_collect(job: Job, source: PostSource | None = None) -> None:
             await Job.find_one(Job.id == job.id).update(
                 {"$set": {"progress": steps_per_subreddit * (done + 1)}}
             )
+            await save_checkpoint(job, done_subreddits=done + 1)
     finally:
         if owns_source:
             await source.aclose()

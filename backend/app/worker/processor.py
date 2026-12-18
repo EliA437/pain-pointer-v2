@@ -9,12 +9,12 @@ from pymongo import ReturnDocument
 
 from app.models import Job
 from app.services.queue import MAX_RECEIVE_COUNT, VISIBILITY_TIMEOUT
-from app.worker.handlers import HANDLERS
+from app.worker.handlers import HANDLERS, JobPaused
 
 log = logging.getLogger(__name__)
 
 MAX_ATTEMPTS = MAX_RECEIVE_COUNT
-Outcome = Literal["done", "retry", "failed", "skipped"]
+Outcome = Literal["done", "retry", "failed", "skipped", "paused"]
 
 
 def retry_delay(attempts: int) -> int:
@@ -37,7 +37,10 @@ async def claim_job(job_id: PydanticObjectId) -> Job | None:
                 {"status": "running", "started_at": {"$lt": stale}},
             ],
         },
-        {"$set": {"status": "running", "started_at": now}, "$inc": {"attempts": 1}},
+        {
+            "$set": {"status": "running", "started_at": now, "last_progress_at": now},
+            "$inc": {"attempts": 1},
+        },
         return_document=ReturnDocument.AFTER,
     )
     return Job.model_validate(doc) if doc else None
@@ -75,7 +78,7 @@ async def process_message(sqs: Any, queue_url: str, message: dict[str, Any]) -> 
     if job is None:
         # Finished, running elsewhere, or deleted: a duplicate delivery. Drop it.
         existing = await Job.get(job_id)
-        if existing is None or existing.status in ("complete", "failed"):
+        if existing is None or existing.status in ("complete", "failed", "paused"):
             await delete()
         return "skipped"
 
@@ -84,6 +87,14 @@ async def process_message(sqs: Any, queue_url: str, message: dict[str, Any]) -> 
         if handler is None:
             raise RuntimeError(f"No handler registered for {job.kind!r} jobs")
         await handler(job)
+    except JobPaused:
+        # Settled for now: resuming sends a fresh message, so this one is deleted.
+        await Job.get_pymongo_collection().update_one(
+            {"_id": job.id, "status": "running"},
+            {"$set": {"status": "paused", "pause_requested": False}, "$inc": {"attempts": -1}},
+        )
+        await delete()
+        return "paused"
     except Exception as exc:
         log.exception("Job %s failed (attempt %s)", job.id, job.attempts)
         outcome = await _record_failure(job, exc)
@@ -98,6 +109,6 @@ async def process_message(sqs: Any, queue_url: str, message: dict[str, Any]) -> 
         )
         return outcome
 
-    await _finish(job.id, status="complete", error=None)  # type: ignore[arg-type]
+    await _finish(job.id, status="complete", error=None, checkpoint={})  # type: ignore[arg-type]
     await delete()
     return "done"
