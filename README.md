@@ -7,6 +7,10 @@
 
 <p align="center">Reddit pain-point discovery: collect posts, group them into scored pain points with OpenAI, and see trends over time.</p>
 
+<p align="center"><strong>👉 <a href="https://painpointer.amplify.app">Try the live demo: painpointer.amplify.app</a></strong><br>
+No sign-in needed. It's a read-only snapshot of real, already-analyzed Reddit data.<br>
+<sub>The first page load can take a few seconds while the serverless API wakes up.</sub></p>
+
 ## Live demo vs. running it yourself
 
 PainPointer is one codebase that runs in two modes.
@@ -25,7 +29,7 @@ PainPointer is one codebase that runs in two modes.
 
 ### What happens when someone opens the demo site
 
-1. The browser loads the React app from static hosting.
+1. The browser loads the React app from static hosting ([painpointer.amplify.app](https://painpointer.amplify.app)).
 2. The app calls `GET /me`. The API sees `DEMO_MODE=true`, skips sign-in, and treats every request as the demo owner's account (`DEMO_OWNER_EMAIL`). The response includes `demo: true`.
 3. Seeing `demo: true`, the frontend shows a "read-only demo" banner and hides New niche, Delete, Collect, Analyze and Update themes.
 4. The visitor browses niches, pain points, trends, categories and daily themes. These are plain reads from MongoDB.
@@ -160,8 +164,49 @@ The key design choice: **the API never does slow work.** Clicking Analyze create
 
 **Quality tooling:** pytest with real MongoDB and ElasticMQ containers (testcontainers), ruff, mypy, and oxlint.
 
+### How the hosted demo is deployed
+
+The demo is the same code as the real app, with `DEMO_MODE=true`. Only the read half is hosted, which keeps it cheap and nearly maintenance-free:
+
+```
+ Browser ─► AWS Amplify (static React build, HTTPS CDN)
+               │  GET only
+               ▼
+          API Gateway (HTTP API, GET-only route, throttled)
+               ▼
+          AWS Lambda (FastAPI via Mangum, DEMO_MODE=true)
+               ▼
+          MongoDB Atlas  (read-only database user)
+```
+
+| Piece | What it is and why |
+|---|---|
+| **AWS Amplify** | Hosts the built Vite app as static files on a CDN. `frontend/amplify.jsonc` holds the config, and `VITE_API_URL` tells the build where the API lives. |
+| **API Gateway (HTTP API)** | The public front door. It only routes `GET` requests, so a write never reaches the code. It is also rate-limited (20 requests/second, burst 40), which caps the cost of any abuse. CORS allows only the demo site's address. |
+| **AWS Lambda + Mangum** | Runs the unchanged FastAPI app on demand. Mangum translates API Gateway events into ASGI requests (`backend/app/lambda_handler.py`). It costs nothing when no one is visiting. |
+| **SSM Parameter Store** | Holds the MongoDB connection string as an encrypted `SecureString`. It is never in the code, the template or the Lambda's environment. |
+| **MongoDB Atlas read-only user** | The demo connects as a user that cannot write. Even a bug in the app could not change the data. This is the third lock, after the API Gateway route and the `Writable` guard. In demo mode the app also skips creating indexes, since a read-only user can't. |
+| **CloudFormation** (`infra/demo-api.yaml`) | Defines the Lambda, its least-privilege role, the API, the throttling and the log group, so the whole backend can be recreated or deleted with one command. |
+
+Three independent layers keep the demo read-only: the gateway only routes `GET`, the app rejects writes with `403` (and a test fails if any write route lacks that guard), and the database user can't write.
+
+**Updating the demo.** The data lives in MongoDB, so to refresh what visitors see, run the real app locally (Collect, then Analyze) against the same database. The demo shows the new data immediately, with no redeploy. To ship code changes:
+
+```bash
+# Backend: rebuild the Lambda zip, upload it to the artifacts bucket, update the stack's CodeKey
+backend/scripts/build_lambda.sh        # -> backend/dist/lambda.zip (arm64, Python 3.14)
+
+# Frontend
+cd frontend
+aws amplifygen3 deploy                 # preview URL first
+aws amplifygen3 deploy -e production   # then production
+```
+
+**Cost.** Lambda, API Gateway and Amplify hosting are pay-per-use and the demo is read-only, so the expected bill is cents per month. No OpenAI calls and no queue or worker run in the demo.
+
 ## Keeping it cheap and safe
 
 - Set a monthly spend limit on your OpenAI key.
 - Don't expose a copy with sign-in enabled to the public unless you want strangers' jobs on your bill. For a public site, use demo mode.
+- The hosted demo needs no OpenAI key, no queue and no worker, so visitors can never run up an OpenAI or SQS bill.
 - Real credentials only ever live in `backend/.env`, which is git-ignored. Use IAM roles instead of long-lived keys if you deploy to AWS.

@@ -60,3 +60,27 @@ def test_every_write_route_is_blocked_in_demo(app):
             if not guarded and (method, route.path) not in DEMO_SAFE_WRITES:
                 unguarded.append(f"{method} {route.path}")
     assert not unguarded, f"Add dependencies=[Writable] to: {unguarded}"
+
+
+async def test_demo_mode_does_not_try_to_create_indexes(monkeypatch):
+    """The demo's database user is read-only, so startup must not ask for createIndex."""
+    from app.core import db
+
+    seen = {}
+
+    async def fake_init_beanie(**kwargs):
+        seen.update(kwargs)
+
+    monkeypatch.setattr(db, "init_beanie", fake_init_beanie)
+    settings = get_settings()
+    settings.demo_mode = True
+    try:
+        client = await db.init_db(uri="mongodb://unused")
+        await client.close()
+        assert seen["skip_indexes"] is True
+        settings.demo_mode = False
+        client = await db.init_db(uri="mongodb://unused")
+        await client.close()
+        assert seen["skip_indexes"] is False  # the real app still creates its indexes
+    finally:
+        settings.demo_mode = False

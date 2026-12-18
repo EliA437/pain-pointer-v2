@@ -17,5 +17,8 @@ async def init_db(uri: str | None = None, db_name: str | None = None) -> AsyncMo
     await init_beanie(
         database=client[db_name or settings.mongodb_db],
         document_models=ALL_MODELS,
+        # The public demo connects with a read-only user and the real app already created the
+        # indexes, so it must not try to (that needs write access).
+        skip_indexes=settings.demo_mode,
     )
     return client
