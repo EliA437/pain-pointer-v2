@@ -1,10 +1,3 @@
-<p align="center">
-  <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="assets/logo-dark.svg">
-    <img src="assets/logo.svg" alt="PainPointer" height="56">
-  </picture>
-</p>
-
 <p align="center">Reddit pain-point discovery: collect posts, group them into scored pain points with OpenAI, and see trends over time.</p>
 
 <p align="center"><strong> <a href="https://painpointer.amplify.app">Try the live demo: painpointer.amplify.app</a></strong><br>
