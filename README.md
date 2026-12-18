@@ -1,5 +1,9 @@
 <p align="center">Reddit pain-point discovery: collect posts, group them into scored pain points with OpenAI, and see trends over time.</p>
 
+<p align="center">
+  <a href="https://painpointer.amplify.app"><img src="assets/screenshot.png" alt="PainPointer dashboard for a landscaping niche: 300 posts analyzed, 15 pain points, mentions by category" width="900"></a>
+</p>
+
 <p align="center"><strong> <a href="https://painpointer.amplify.app">Try the live demo: painpointer.amplify.app</a></strong><br>
 No sign-in needed. It's a read-only snapshot of real, already-analyzed Reddit data.<br>
 <sub>The first page load can take a few seconds while the serverless API wakes up.</sub></p>
