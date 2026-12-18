@@ -3,6 +3,8 @@ import { ApiError } from '../api/client'
 import { useLogout, useMe } from '../api/hooks'
 import { Logo } from './Logo'
 
+const REPO_URL = 'https://github.com/EliA437/pain-pointer-v2'
+
 export function Layout() {
   const me = useMe()
   const logout = useLogout()
@@ -30,15 +32,27 @@ export function Layout() {
           </nav>
         </div>
         <div className="header-right">
-          <span className="user-name">{me.data.name || me.data.email}</span>
-          <button
-            className="btn btn-sm"
-            onClick={() => logout.mutate(undefined, { onSuccess: () => navigate('/login') })}
-          >
-            Sign out
-          </button>
+          {me.data.demo ? (
+            <span className="chip">Demo</span>
+          ) : (
+            <>
+              <span className="user-name">{me.data.name || me.data.email}</span>
+              <button
+                className="btn btn-sm"
+                onClick={() => logout.mutate(undefined, { onSuccess: () => navigate('/login') })}
+              >
+                Sign out
+              </button>
+            </>
+          )}
         </div>
       </header>
+      {me.data.demo && (
+        <div className="demo-banner" role="note">
+          You're viewing a read-only demo with a snapshot of real data. To run your own analyses,{' '}
+          <a href={REPO_URL} target="_blank" rel="noreferrer">clone the repo</a> and add your own API keys.
+        </div>
+      )}
       <main className="container">
         <Outlet />
       </main>

@@ -56,6 +56,8 @@ button { font: inherit; }
 .nav-link:hover { color: var(--text); text-decoration: none; }
 .nav-link.active { color: var(--text); border-bottom-color: var(--accent); }
 .user-name { color: var(--text-2); }
+.demo-banner { padding: 10px 32px; background: var(--accent-soft, #eef2ff); border-bottom: 1px solid var(--border); color: var(--text-2); font-size: 13px; text-align: center; }
+.demo-banner a { font-weight: 600; }
 .container { max-width: 1200px; margin: 0 auto; padding: 32px; }
 .logo { display: inline-flex; align-items: center; gap: 10px; color: var(--text); font-weight: 650; font-size: 18px; letter-spacing: -0.02em; }
 .logo:hover { text-decoration: none; }

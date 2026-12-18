@@ -6,3 +6,4 @@ class UserOut(BaseModel):
     id: PydanticObjectId
     email: str
     name: str
+    demo: bool = False

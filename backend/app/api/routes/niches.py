@@ -2,7 +2,7 @@ import asyncio
 
 from fastapi import APIRouter, status
 
-from app.api.deps import CurrentUser, OwnedNiche
+from app.api.deps import CurrentUser, OwnedNiche, Writable
 from app.models import Analysis, Job, Niche, Post, PostTag, ThemeSnapshot
 from app.schemas.niche import NicheCreate, NicheOut, NicheUpdate
 
@@ -16,7 +16,9 @@ def _out(niche: Niche) -> NicheOut:
     )
 
 
-@router.post("", response_model=NicheOut, status_code=status.HTTP_201_CREATED)
+@router.post(
+    "", response_model=NicheOut, status_code=status.HTTP_201_CREATED, dependencies=[Writable]
+)
 async def create_niche(body: NicheCreate, user: CurrentUser) -> NicheOut:
     assert user.id is not None
     niche = await Niche(user_id=user.id, name=body.name, subreddits=body.subreddits).insert()
@@ -34,7 +36,7 @@ async def get_niche(niche: OwnedNiche) -> NicheOut:
     return _out(niche)
 
 
-@router.patch("/{niche_id}", response_model=NicheOut)
+@router.patch("/{niche_id}", response_model=NicheOut, dependencies=[Writable])
 async def update_niche(body: NicheUpdate, niche: OwnedNiche) -> NicheOut:
     if body.name is not None:
         niche.name = body.name.strip()
@@ -44,7 +46,7 @@ async def update_niche(body: NicheUpdate, niche: OwnedNiche) -> NicheOut:
     return _out(niche)
 
 
-@router.delete("/{niche_id}", status_code=status.HTTP_204_NO_CONTENT)
+@router.delete("/{niche_id}", status_code=status.HTTP_204_NO_CONTENT, dependencies=[Writable])
 async def delete_niche(niche: OwnedNiche) -> None:
     await asyncio.gather(
         *(

@@ -515,6 +515,11 @@ export interface components {
             email: string;
             /** Name */
             name: string;
+            /**
+             * Demo
+             * @default false
+             */
+            demo: boolean;
         };
         /** ValidationError */
         ValidationError: {

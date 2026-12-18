@@ -35,6 +35,12 @@ def read_state_token(token: str) -> str | None:
 async def get_current_user(
     pp_session: str | None = Cookie(default=None),
 ) -> User:
+    settings = get_settings()
+    if settings.demo_mode:
+        demo_user = await User.find_one(User.email == settings.demo_owner_email)
+        if demo_user is None:
+            raise HTTPException(status.HTTP_503_SERVICE_UNAVAILABLE, "Demo data is not set up")
+        return demo_user
     unauthorized = HTTPException(status.HTTP_401_UNAUTHORIZED, "Not authenticated")
     if not pp_session:
         raise unauthorized

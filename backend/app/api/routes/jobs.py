@@ -5,7 +5,7 @@ from beanie import PydanticObjectId
 from fastapi import APIRouter, HTTPException, status
 from pymongo.errors import DuplicateKeyError
 
-from app.api.deps import CurrentUser, OwnedNiche, get_owned_niche
+from app.api.deps import CurrentUser, OwnedNiche, Writable, get_owned_niche
 from app.models import Job, Niche
 from app.schemas.job import JobCreate, JobOut, QueueInfo
 from app.services import queue
@@ -21,7 +21,9 @@ def job_out(job: Job) -> JobOut:
     return JobOut.model_validate({**job.model_dump(), "id": job.id})
 
 
-@router.post("/jobs", response_model=JobOut, status_code=status.HTTP_202_ACCEPTED)
+@router.post(
+    "/jobs", response_model=JobOut, status_code=status.HTTP_202_ACCEPTED, dependencies=[Writable]
+)
 async def create_job(body: JobCreate, user: CurrentUser) -> JobOut:
     assert user.id is not None
     niche = await get_owned_niche(body.niche_id, user)

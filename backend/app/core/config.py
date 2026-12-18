@@ -14,8 +14,11 @@ class Settings(BaseSettings):
     mongodb_uri: str
     mongodb_db: str = "pain-pointer"
     jwt_secret: str
-    google_client_id: str
-    google_client_secret: str
+    google_client_id: str = ""
+    google_client_secret: str = ""
+    # Public read-only mode: no sign-in, everything is served as demo_owner_email's data.
+    demo_mode: bool = False
+    demo_owner_email: str = ""
     api_url: str = "http://localhost:8000"
     frontend_url: str = "http://localhost:5173"
     openai_api_key: str = ""

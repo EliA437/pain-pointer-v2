@@ -23,6 +23,8 @@ router = APIRouter(prefix="/auth", tags=["auth"])
 @router.get("/google/login")
 async def google_login() -> RedirectResponse:
     settings = get_settings()
+    if settings.demo_mode:
+        raise HTTPException(status.HTTP_403_FORBIDDEN, "Sign-in is disabled in demo mode")
     state = secrets.token_urlsafe(32)
     response = RedirectResponse(google_oauth.build_authorize_url(state))
     response.set_cookie(

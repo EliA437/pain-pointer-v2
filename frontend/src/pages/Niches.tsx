@@ -1,12 +1,13 @@
 import { useState } from 'react'
 import { Link } from 'react-router-dom'
-import { useDeleteNiche, useNiches } from '../api/hooks'
+import { useDeleteNiche, useMe, useNiches } from '../api/hooks'
 import { NicheForm } from '../components/NicheForm'
 import { formatDate } from '../lib/format'
 
 export function Niches() {
   const niches = useNiches()
   const remove = useDeleteNiche()
+  const demo = useMe().data?.demo ?? false
   const [creating, setCreating] = useState(false)
 
   return (
@@ -16,7 +17,7 @@ export function Niches() {
           <h1 className="page-title">Niches</h1>
           <p className="page-sub">A niche is a topic plus the subreddits where it's discussed.</p>
         </div>
-        {!creating && <button className="btn btn-primary" onClick={() => setCreating(true)}>New niche</button>}
+        {!creating && !demo && <button className="btn btn-primary" onClick={() => setCreating(true)}>New niche</button>}
       </div>
 
       {creating && <NicheForm onDone={() => setCreating(false)} />}
@@ -36,12 +37,12 @@ export function Niches() {
                   <td><div className="row">{n.subreddits.map((s) => <span key={s} className="chip sub-chip">r/{s}</span>)}</div></td>
                   <td style={{ color: 'var(--text-3)' }}>{formatDate(n.created_at)}</td>
                   <td style={{ textAlign: 'right' }}>
-                    <button
+                    {!demo && <button
                       className="btn btn-ghost btn-sm btn-danger"
                       onClick={() => window.confirm(`Delete “${n.name}” and all of its posts and analyses?`) && remove.mutate(n.id)}
                     >
                       Delete
-                    </button>
+                    </button>}
                   </td>
                 </tr>
               ))}
@@ -49,7 +50,7 @@ export function Niches() {
           </table>
         </section>
       ) : (
-        !creating && (
+        !creating && !demo && (
           <div className="card">
             <div className="empty">
               <h3>No niches yet</h3>

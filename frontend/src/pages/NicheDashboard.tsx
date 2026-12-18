@@ -1,6 +1,6 @@
 import { Link, useParams } from 'react-router-dom'
 import { ApiError } from '../api/client'
-import { isActive, useAnalysis, useCategories, useNiche, useNicheJobs, useStartJob, useThemes, type JobKind } from '../api/hooks'
+import { isActive, useAnalysis, useCategories, useMe, useNiche, useNicheJobs, useStartJob, useThemes, type JobKind } from '../api/hooks'
 import { CategoryChart } from '../components/CategoryChart'
 import { JobProgress } from '../components/JobProgress'
 import { PainPointTable } from '../components/PainPointTable'
@@ -16,6 +16,7 @@ export function NicheDashboard() {
   const categories = useCategories(id)
   const themes = useThemes(id)
   const start = useStartJob(id)
+  const demo = useMe().data?.demo ?? false
 
   if (niche.isPending) return <div className="loading"><div className="spinner" role="status" aria-label="Loading" /></div>
   if (niche.error || !niche.data) {
@@ -47,11 +48,13 @@ export function NicheDashboard() {
               {niche.data.subreddits.map((s) => <span key={s} className="chip sub-chip">r/{s}</span>)}
             </div>
           </div>
-          <div className="row">
-            <button className="btn" disabled={busy('collect')} onClick={() => run('collect')}>Collect posts</button>
-            <button className="btn" disabled={busy('themes')} onClick={() => run('themes')}>Update themes</button>
-            <button className="btn btn-primary" disabled={busy('analyze')} onClick={() => run('analyze')}>Analyze</button>
-          </div>
+          {!demo && (
+            <div className="row">
+              <button className="btn" disabled={busy('collect')} onClick={() => run('collect')}>Collect posts</button>
+              <button className="btn" disabled={busy('themes')} onClick={() => run('themes')}>Update themes</button>
+              <button className="btn btn-primary" disabled={busy('analyze')} onClick={() => run('analyze')}>Analyze</button>
+            </div>
+          )}
         </div>
       </div>
 
@@ -80,10 +83,12 @@ export function NicheDashboard() {
             <div className="empty">
               <h3>No analysis yet</h3>
               <p>First collect posts from {niche.data.subreddits.map((s) => `r/${s}`).join(', ')}, then run an analysis to see the pain points people describe.</p>
-              <div className="row">
-                <button className="btn" disabled={busy('collect')} onClick={() => run('collect')}>1. Collect posts</button>
-                <button className="btn btn-primary" disabled={busy('analyze')} onClick={() => run('analyze')}>2. Analyze</button>
-              </div>
+              {!demo && (
+                <div className="row">
+                  <button className="btn" disabled={busy('collect')} onClick={() => run('collect')}>1. Collect posts</button>
+                  <button className="btn btn-primary" disabled={busy('analyze')} onClick={() => run('analyze')}>2. Analyze</button>
+                </div>
+              )}
             </div>
           </div>
           <ThemeCards themes={themes.data} />

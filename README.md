@@ -4,13 +4,154 @@
 
 <p align="center">Reddit pain-point discovery: collect posts, group them into scored pain points with OpenAI, and see trends over time.</p>
 
+## Live demo vs. running it yourself
 
-- `backend/` FastAPI API and SQS worker (Python 3.14, uv)
-- `frontend/` React + TypeScript (Vite, Node 24)
+PainPointer is one codebase that runs in two modes.
 
-## Local development
+| | **Hosted demo** | **Your own copy** |
+|---|---|---|
+| Where | The public website | Your machine or your cloud |
+| Sign-in | None, just open it | Google sign-in |
+| Data | A snapshot of real, already-analyzed data | Whatever you collect |
+| Can you collect or analyze? | No, it is read-only | Yes |
+| Needs API keys? | No | Yes, yours |
+
+**Why the hosted site is read-only.** Collecting posts and running an analysis calls the OpenAI API and AWS, and both cost money. A public site where anyone can trigger those would be an open tab on my bill. So the hosted demo only *shows* results. Every action that creates a job, or creates, edits or deletes a niche, is rejected by the API with a `403`, and the buttons are hidden in the UI.
+
+**Want the real thing?** Clone the repo and add your own keys (see [Setup](#setup)). Nothing about the app changes. You just leave demo mode off, sign in with your own Google account, and the Collect and Analyze buttons appear.
+
+### What happens when someone opens the demo site
+
+1. The browser loads the React app from static hosting.
+2. The app calls `GET /me`. The API sees `DEMO_MODE=true`, skips sign-in, and treats every request as the demo owner's account (`DEMO_OWNER_EMAIL`). The response includes `demo: true`.
+3. Seeing `demo: true`, the frontend shows a "read-only demo" banner and hides New niche, Delete, Collect, Analyze and Update themes.
+4. The visitor browses niches, pain points, trends, categories and daily themes. These are plain reads from MongoDB.
+5. If anyone calls a write endpoint directly (`curl`, dev tools), the API returns `403`. Hiding buttons is only cosmetic. The block is enforced on the server. Google sign-in is also disabled.
+
+In demo mode the worker and queue are not needed, so nothing runs in the background and no OpenAI calls happen.
+
+## Setup
+
+### Prerequisites
+
+- Python 3.14 and [uv](https://docs.astral.sh/uv/)
+- Node 24 and npm
+- A MongoDB database, for example a free [MongoDB Atlas](https://www.mongodb.com/atlas) cluster (allow your IP under Network Access)
+- An [OpenAI API key](https://platform.openai.com/) (set a monthly spend limit)
+- A Google Cloud OAuth client (type: Web application) with the redirect URI `http://localhost:8000/auth/google/callback`
+- A job queue: an AWS SQS queue, or local [ElasticMQ](https://github.com/softwaremill/elasticmq) via Docker
+
+### 1. Configure the backend
 
 ```
-cd backend && uv sync && uv run uvicorn app.main:app --reload
-cd frontend && npm install && npm run dev
+cd backend
+cp .env.example .env       # then fill it in
+uv sync
 ```
+
+To use a local queue instead of AWS, run `docker run -p 9324:9324 softwaremill/elasticmq-native`, set `AWS_ENDPOINT_URL=http://localhost:9324`, and create the queues once:
+
+```
+uv run python -c "from app.services.queue import get_sqs_client, ensure_queues; print(ensure_queues(get_sqs_client()))"
+```
+
+Put the printed URL in `SQS_QUEUE_URL`. The same command creates the real queues when you point it at AWS.
+
+### 2. Run it (three processes)
+
+```
+# API
+cd backend && uv run uvicorn app.main:app --reload
+
+# Worker (runs the collect / analyze / themes jobs)
+cd backend && uv run python -m app.worker.main
+
+# Frontend
+cd frontend && npm install
+VITE_API_URL=http://localhost:8000 npm run dev
+```
+
+Open http://localhost:5173, sign in with Google, create a niche (a name plus a few subreddits), then press **Collect posts** and **Analyze**.
+
+The worker is required. Without it, jobs stay "queued" forever.
+
+### Run the demo mode locally
+
+Add `DEMO_MODE=true` and `DEMO_OWNER_EMAIL=<the email you signed in with>` to `backend/.env`, then restart the API. Open the site and you are viewing the read-only version of your own data.
+
+### Tests and checks
+
+```
+cd backend && uv run pytest        # needs Docker (MongoDB and ElasticMQ test containers)
+cd backend && uv run ruff check . && uv run mypy app
+cd frontend && npm run lint && npx tsc -b
+```
+
+After changing an API route, regenerate the frontend types with `npm run gen:api` (with the API running).
+
+## Architecture
+
+```
+ Browser ──► React app (Vite)
+                │  HTTPS + HttpOnly session cookie
+                ▼
+            FastAPI  ──────────────►  MongoDB (Atlas)  ◄──────────┐
+                │                                                  │
+                │ create Job doc, send message, return 202         │ write progress + results
+                ▼                                                  │
+            Amazon SQS  ───────────►  Worker (Python)  ────────────┘
+         (+ dead-letter queue)            │          │
+                                          ▼          ▼
+                                  Arctic Shift     OpenAI
+                                (Reddit archive)  (structured outputs)
+```
+
+The key design choice: **the API never does slow work.** Clicking Analyze creates a job document, puts a message on SQS and returns immediately. A separate worker picks it up and calls Reddit and OpenAI. The UI polls the job's progress, so closing the tab or restarting a server doesn't lose work.
+
+### Technologies and how each is used
+
+**Frontend** (`frontend/`)
+
+| Technology | How it's used |
+|---|---|
+| React 19 + TypeScript | The UI: niche list, dashboard, pain-point detail pages. |
+| Vite | Dev server and production build (static files, easy to host anywhere). |
+| React Router | Client-side routing between the niche list, dashboard and pain-point pages. |
+| TanStack Query | Fetching and caching API data. It also polls job status every 2 seconds while a job is queued or running, which drives the progress bar. |
+| openapi-typescript + openapi-fetch | The API types in `src/api/schema.d.ts` are generated from the backend's OpenAPI spec, so the frontend and backend can't silently drift apart. |
+| Recharts | The trend line chart and category breakdown. |
+
+**Backend API** (`backend/app/`)
+
+| Technology | How it's used |
+|---|---|
+| Python 3.14 + FastAPI | The HTTP API: auth, niches, jobs, and the read endpoints for analysis, trends, categories, themes and posts. |
+| Pydantic v2 / pydantic-settings | Validates every request and response, loads configuration from `.env`, and defines the schemas OpenAI must return. |
+| Google OAuth + PyJWT | "Continue with Google" sign-in. On success the API issues a signed JWT in an HttpOnly cookie. Each user only sees their own niches. |
+| MongoDB (Atlas) | Stores users, niches, posts, post tags, analyses, daily theme snapshots and jobs. Indexes enforce rules such as "only one queued or running job per niche and kind", and old jobs expire automatically after 30 days. |
+| PyMongo async + Beanie | Async database access with typed document models (`app/models/`). Aggregation pipelines in `services/aggregations.py` produce trends and category counts. |
+| structlog | Structured logging. |
+
+**Background processing** (`backend/app/worker/`, `backend/app/services/`)
+
+| Technology | How it's used |
+|---|---|
+| Amazon SQS (+ dead-letter queue) | The job queue between the API and the worker. A job that fails 3 times moves to the dead-letter queue instead of retrying forever. Locally, ElasticMQ stands in for SQS. |
+| boto3 | Talks to SQS. |
+| Worker process | Long-polls the queue and runs one handler per job kind (`registry.py`). Handlers are safe to run twice, because SQS can deliver a message more than once. It finishes the current job before exiting. |
+| Arctic Shift archive + httpx | The Reddit data source. A public archive of Reddit posts and comments that needs no API key. Requests are date-bounded and rate-limited (about 1 per second) to be polite. |
+| OpenAI API (structured outputs) | Reads posts in batches and extracts candidate pain points, then runs a second pass that merges duplicates into scored pain points with categories. Daily "themes" are generated the same way. Token usage is recorded on each job. |
+
+**What each job does**
+
+- **Collect:** downloads recent posts and their top comments for a niche's subreddits from the archive and stores them in MongoDB.
+- **Analyze:** sends the stored posts to OpenAI to extract pain points, merges duplicates, scores them by mentions, and saves a new analysis.
+- **Themes:** summarizes the day's top themes for the niche.
+
+**Quality tooling:** pytest with real MongoDB and ElasticMQ containers (testcontainers), ruff, mypy, and oxlint.
+
+## Keeping it cheap and safe
+
+- Set a monthly spend limit on your OpenAI key.
+- Don't expose a copy with sign-in enabled to the public unless you want strangers' jobs on your bill. For a public site, use demo mode.
+- Real credentials only ever live in `backend/.env`, which is git-ignored. Use IAM roles instead of long-lived keys if you deploy to AWS.
