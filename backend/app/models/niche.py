@@ -12,6 +12,9 @@ class Niche(Document):
     name: str
     subreddits: list[str] = Field(default_factory=list, max_length=5)
     created_at: datetime = Field(default_factory=utcnow)
+    # When each subreddit (lowercase name) was last fully collected, so re-runs only fetch the
+    # days since then instead of the whole window.
+    collected_through: dict[str, datetime] = Field(default_factory=dict)
 
     class Settings:
         name = "niches"

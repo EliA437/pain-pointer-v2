@@ -3,6 +3,7 @@
 import asyncio
 import logging
 import time
+from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from typing import Any, Protocol
@@ -17,6 +18,7 @@ log = logging.getLogger(__name__)
 PAGE_SIZE = 100
 MAX_ATTEMPTS = 5
 MAX_BACKOFF_SECONDS = 60
+WAIT_SLICE_SECONDS = 2
 REMOVED = {"[removed]", "[deleted]", ""}
 
 
@@ -52,12 +54,27 @@ class ArchiveSource:
         self,
         client: httpx.AsyncClient | None = None,
         min_interval: float | None = None,
+        on_wait: Callable[[], Awaitable[None]] | None = None,
     ) -> None:
         settings = get_settings()
         self._client = client or httpx.AsyncClient(base_url=settings.archive_base_url, timeout=30)
         self._min_interval = settings.archive_min_interval if min_interval is None else min_interval
         self._lock = asyncio.Lock()
         self._last_request = 0.0
+        # Called every couple of seconds while waiting out a rate limit. It may raise to
+        # abort the wait (the collector uses it so a pause doesn't sit through a backoff).
+        self._on_wait = on_wait
+
+    async def _backoff_sleep(self, seconds: float) -> None:
+        if self._on_wait is None:
+            await asyncio.sleep(seconds)
+            return
+        remaining = seconds
+        while remaining > 0:
+            await self._on_wait()
+            step = min(WAIT_SLICE_SECONDS, remaining)
+            await asyncio.sleep(step)
+            remaining -= step
 
     async def aclose(self) -> None:
         await self._client.aclose()
@@ -83,7 +100,7 @@ class ArchiveSource:
                     break  # a real client error, retrying won't help
             delay = _backoff(attempt, resp)
             log.warning("Archive request failed (%s); retrying in %.0fs", last_error, delay)
-            await asyncio.sleep(delay)
+            await self._backoff_sleep(delay)
         raise ArchiveError(f"Archive request failed: {last_error}")
 
     async def fetch_posts(

@@ -23,6 +23,11 @@ class AnalysisOut(BaseModel):
     pain_points: list[PainPointOut]
 
 
+class NicheStats(BaseModel):
+    post_count: int
+    last_collected_at: datetime | None
+
+
 class CommentOut(BaseModel):
     body: str
     score: int

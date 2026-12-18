@@ -16,7 +16,7 @@ from app.worker.handlers import JobPaused, advance, pause_point, save_checkpoint
 log = logging.getLogger(__name__)
 
 WINDOW_DAYS = 30
-MAX_POSTS = 400
+MAX_POSTS = 1000
 BATCH_SIZE = 50
 CONCURRENCY = 4
 MAX_FINAL_LABELS = 15
@@ -35,8 +35,8 @@ MERGE_INSTRUCTIONS = (
     f"You are given pain-point labels found in separate batches of posts. Merge only labels that "
     f"describe the same underlying problem, into at most {MAX_FINAL_LABELS} final pain points. "
     f"Keep final labels specific, not broad topics. For each, give a short label (max 6 words), "
-    f"a category, and the exact source labels it covers. Every source label should appear in "
-    f"exactly one group."
+    f"a category, and the numbers of the source lines it covers (each line starts with its "
+    f"number). Every number should appear in exactly one group."
 )
 
 
@@ -54,7 +54,7 @@ class BatchResult(BaseModel):
 class MergedGroup(BaseModel):
     label: str = Field(description="max 6 words")
     category: Category
-    source_labels: list[str]
+    source_ids: list[int] = Field(description="numbers of the source lines this group covers")
 
 
 class MergeResult(BaseModel):
@@ -108,23 +108,35 @@ def combine_candidates(
     return candidates
 
 
+def merge_input(candidates: dict[str, Candidate]) -> str:
+    """The merge prompt: one numbered line per candidate. Numbers, not label text, are what the
+    model hands back, so a reworded label can never fail to match."""
+    return "\n".join(f"{i}. {c.label} ({c.category})" for i, c in enumerate(candidates.values(), 1))
+
+
 def apply_merge(candidates: dict[str, Candidate], merge: MergeResult | None) -> list[MergedPoint]:
-    """Group candidates by the model's merge plan; anything it forgot goes to 'Other issues'."""
+    """Group candidates by the model's merge plan; anything it forgot goes to 'Other issues'.
+
+    If the plan covers less than half the candidates it is unusable (one bad response must not
+    collapse the whole analysis), so the unmerged labels are used instead.
+    """
+    keys = list(candidates)
     if merge is None:
         groups = [
-            MergedGroup(label=c.label, category=c.category, source_labels=[c.label])
-            for c in candidates.values()
+            MergedGroup(label=c.label, category=c.category, source_ids=[i])
+            for i, c in enumerate(candidates.values(), 1)
         ]
     else:
         groups = merge.groups
     members: dict[int, list[Candidate]] = {i: [] for i in range(len(groups))}
     assigned: set[str] = set()
     for i, group in enumerate(groups):
-        for source in group.source_labels:
-            key = source.strip().lower()
-            if key in candidates and key not in assigned:
-                assigned.add(key)
-                members[i].append(candidates[key])
+        for number in group.source_ids:
+            if 1 <= number <= len(keys) and keys[number - 1] not in assigned:
+                assigned.add(keys[number - 1])
+                members[i].append(candidates[keys[number - 1]])
+    if merge is not None and len(assigned) * 2 < len(keys):
+        return apply_merge(candidates, None)
     leftovers = [c for key, c in candidates.items() if key not in assigned]
 
     merged = []
@@ -218,7 +230,7 @@ async def run_analysis(job: Job, client: Any = None) -> None:
         merge, usage = await parse_structured(
             client,
             instructions=MERGE_INSTRUCTIONS,
-            input="\n".join(f"- {c.label} ({c.category})" for c in candidates.values()),
+            input=merge_input(candidates),
             schema=MergeResult,
         )
         await record_usage(job, usage)

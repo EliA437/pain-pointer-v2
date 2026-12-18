@@ -97,3 +97,24 @@ async def test_client_errors_are_not_retried():
     with pytest.raises(ArchiveError):
         await source(handler).fetch_posts("SideProject", datetime.now(UTC), None, 100)
     assert len(calls) == 1
+
+
+async def test_a_pause_interrupts_a_rate_limit_wait(no_sleep):
+    from app.worker.handlers import JobPaused
+
+    calls = {"requests": 0, "waits": 0}
+
+    def handler(request):
+        calls["requests"] += 1
+        return httpx.Response(422, json={"error": "Timeout. Maybe slow down a bit"})
+
+    async def on_wait():
+        calls["waits"] += 1
+        if calls["waits"] == 1:
+            raise JobPaused
+
+    with pytest.raises(JobPaused):
+        await source(handler, on_wait=on_wait)._get("/api/posts/search", {})
+
+    assert calls["requests"] == 1  # it didn't sit out the backoff and try again
+    assert sum(no_sleep) == 0  # it stopped before sleeping out any of the wait

@@ -103,12 +103,13 @@ async def test_multiple_batches_are_merged(user_a, monkeypatch):
             )
         assert schema is MergeResult
         assert "Slow setup" in text and "Onboarding is slow" in text
+        assert text.startswith("1. ") and "\n2. " in text  # numbered lines
         return MergeResult(
             groups=[
                 MergedGroup(
                     label="Slow onboarding",
                     category="Frustration",
-                    source_labels=["Slow setup", "Onboarding is slow"],
+                    source_ids=[1, 2],
                 )
             ]
         )
@@ -140,7 +141,7 @@ def test_apply_merge_sends_forgotten_labels_to_other_issues():
     cands["b"].post_ids = {PydanticObjectId(), PydanticObjectId()}
     merged = apply_merge(
         cands,
-        MergeResult(groups=[MergedGroup(label="Money", category="Cost", source_labels=["a"])]),
+        MergeResult(groups=[MergedGroup(label="Money", category="Cost", source_ids=[1])]),
     )
     assert [(m.label, m.category, len(m.post_ids)) for m in merged] == [
         ("Other issues", "Other", 2),
@@ -189,3 +190,25 @@ def test_format_numbered_truncates_and_limits_comments():
     assert text.startswith("[0] T") and "[1] T" in text
     assert "x" * 500 in text and "x" * 501 not in text
     assert text.count("comment:") == 6
+
+
+def test_a_mostly_unusable_merge_falls_back_to_the_unmerged_labels():
+    from beanie import PydanticObjectId
+
+    cands = {
+        key: analyzer.Candidate(key.upper(), "Cost", 3, {PydanticObjectId()}) for key in "abcd"
+    }
+    # The model returned numbers that match nothing (e.g. it answered with its own numbering).
+    bad = MergeResult(
+        groups=[MergedGroup(label="Everything", category="Cost", source_ids=[91, 92])]
+    )
+    merged = apply_merge(cands, bad)
+    assert sorted(m.label for m in merged) == ["A", "B", "C", "D"]  # not one 'Other issues' blob
+
+
+def test_merge_input_numbers_each_candidate():
+    cands = {
+        "a": analyzer.Candidate("A", "Cost", 1, set()),
+        "b": analyzer.Candidate("B", "Broken", 1, set()),
+    }
+    assert analyzer.merge_input(cands) == "1. A (Cost)\n2. B (Broken)"

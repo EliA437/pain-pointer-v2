@@ -9,6 +9,7 @@ from app.schemas.insights import (
     AnalysisOut,
     CategoryCount,
     CommentOut,
+    NicheStats,
     PainPointOut,
     PostOut,
     PostPage,
@@ -105,6 +106,14 @@ async def themes(niche: OwnedNiche, date: date | None = None) -> ThemesOut:
     return ThemesOut(
         date=snapshot.date, themes=[ThemeItem(**t.model_dump()) for t in snapshot.themes]
     )
+
+
+@router.get("/stats", response_model=NicheStats)
+async def stats(niche: OwnedNiche) -> NicheStats:
+    """How many posts are collected for this niche, and when they were last refreshed."""
+    count = await Post.find(Post.niche_id == niche.id).count()
+    newest = await Post.find(Post.niche_id == niche.id).sort("-fetched_at").first_or_none()
+    return NicheStats(post_count=count, last_collected_at=newest.fetched_at if newest else None)
 
 
 @router.get("/posts", response_model=PostPage)

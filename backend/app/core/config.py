@@ -28,6 +28,9 @@ class Settings(BaseSettings):
     aws_endpoint_url: str | None = None
     archive_base_url: str = "https://arctic-shift.photon-reddit.com"
     archive_min_interval: float = 1.0
+    # Also fetch top comments for the busiest posts. Much slower (the archive rate-limits
+    # comment lookups) and the analysis works from the posts themselves, so it's off by default.
+    collect_comments: bool = False
     # Pause a running job when the open site hasn't pinged for this long (0 disables).
     job_heartbeat_timeout: int = 120
 

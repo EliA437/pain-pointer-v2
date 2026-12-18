@@ -40,7 +40,7 @@ async def test_collect_pauses_then_resumes_without_redoing_finished_subreddits(u
     with pytest.raises(JobPaused):
         await collector.run_collect(job, first)
     saved = await Job.get(job.id)
-    assert saved.checkpoint == {"done_subreddits": 1}
+    assert saved.checkpoint["done_subreddits"] == 1
     assert {p.reddit_id for p in await Post.find(Post.niche_id == niche.id).to_list()} == {"a1"}
 
     await Job.get_pymongo_collection().update_one(
@@ -95,7 +95,7 @@ def answer(schema, text):
             MergedGroup(
                 label="Slow onboarding",
                 category="Frustration",
-                source_labels=["Slow setup", "Onboarding is slow"],
+                source_ids=[1, 2],
             )
         ]
     )
@@ -107,7 +107,7 @@ async def test_analysis_resume_reuses_paid_for_batches(user_a, monkeypatch):
     ordered = (
         await Post.find(Post.niche_id == niche.id)
         .sort("-num_comments", "-score")
-        .limit(400)
+        .limit(analyzer.MAX_POSTS)
         .to_list()
     )
     saved_first = BatchResult(

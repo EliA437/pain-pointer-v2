@@ -1,9 +1,13 @@
 import logging
+import math
 from collections.abc import Awaitable, Callable
 from datetime import UTC, datetime, timedelta
+from itertools import accumulate
+from typing import Any
 
 from pymongo import UpdateOne
 
+from app.core.config import get_settings
 from app.models import Job, Niche, Post
 from app.models.post import Comment
 from app.services.archive import PAGE_SIZE, ArchiveSource, PostSource, RawPost
@@ -11,9 +15,10 @@ from app.worker.handlers import advance, pause_point, save_checkpoint
 
 log = logging.getLogger(__name__)
 
-WINDOW_DAYS = 30
+WINDOW_DAYS = 14
+OVERLAP_DAYS = 2  # a re-run re-fetches this much, so recent scores and comment counts refresh
 MAX_POSTS_PER_SUBREDDIT = 300
-COMMENT_POSTS_PER_SUBREDDIT = 40
+COMMENT_POSTS_PER_SUBREDDIT = 15
 RECENT_HOURS = 24
 RECENT_KEEP = 100
 
@@ -83,23 +88,74 @@ def _upsert(niche: Niche, post: RawPost, comments: list[Comment] | None) -> Upda
     )
 
 
+def plan_collect(niche: Niche, now: datetime) -> dict[str, Any]:
+    """Where each subreddit's fetch starts: the window start the first time, afterwards just a
+    little before the last collection. Saved in the job's checkpoint so a restart keeps it."""
+    window_start = now - timedelta(days=WINDOW_DAYS)
+    since: dict[str, str] = {}
+    for subreddit in niche.subreddits:
+        last = niche.collected_through.get(subreddit.lower())
+        start = max(window_start, last - timedelta(days=OVERLAP_DAYS)) if last else window_start
+        since[subreddit] = start.isoformat()
+    return {"until": now.isoformat(), "since": since}
+
+
+def _steps(until: datetime, since: datetime) -> int:
+    """Day fetches for this subreddit plus its comment lookups."""
+    days = max(1, math.ceil((until - since).total_seconds() / 86400))
+    return days + (COMMENT_POSTS_PER_SUBREDDIT if get_settings().collect_comments else 0)
+
+
+async def _needing_comments(niche: Niche, posts: list[RawPost]) -> list[RawPost]:
+    """The busiest posts that don't have comments stored yet (those keep what they have)."""
+    if not get_settings().collect_comments:
+        return []
+    busiest = sorted(
+        (p for p in posts if p.num_comments > 0), key=lambda p: p.num_comments, reverse=True
+    )
+    stored = (
+        await Post.get_pymongo_collection()
+        .find(
+            {
+                "niche_id": niche.id,
+                "reddit_id": {"$in": [p.reddit_id for p in busiest]},
+                "top_comments.0": {"$exists": True},
+            },
+            {"reddit_id": 1},
+        )
+        .to_list()
+    )
+    have = {doc["reddit_id"] for doc in stored}
+    return [p for p in busiest if p.reddit_id not in have][:COMMENT_POSTS_PER_SUBREDDIT]
+
+
 async def run_collect(job: Job, source: PostSource | None = None) -> None:
     niche = await Niche.get(job.niche_id)
     if niche is None:
         raise ValueError("Niche no longer exists")
     owns_source = source is None
-    source = source or ArchiveSource()
-    since = datetime.now(UTC) - timedelta(days=WINDOW_DAYS)
-    # Each subreddit is WINDOW_DAYS day-fetches plus up to COMMENT_POSTS comment lookups.
-    steps_per_subreddit = WINDOW_DAYS + COMMENT_POSTS_PER_SUBREDDIT
+    source = source or ArchiveSource(on_wait=lambda: pause_point(job))
     try:
-        # A resumed job skips the subreddits it already finished.
+        plan = job.checkpoint.get("plan")
+        if plan is None:
+            plan = plan_collect(niche, datetime.now(UTC))
+            await save_checkpoint(job, plan=plan)
+        until = datetime.fromisoformat(plan["until"])
+        starts = {
+            s: datetime.fromisoformat(plan["since"][s])
+            if s in plan["since"]
+            else until - timedelta(days=WINDOW_DAYS)
+            for s in niche.subreddits
+        }
+        cumulative = list(accumulate(_steps(until, starts[s]) for s in niche.subreddits))
+
+        # A restarted job skips the subreddits it already finished.
         finished = int(job.checkpoint.get("done_subreddits", 0))
         await Job.find_one(Job.id == job.id).update(
             {
                 "$set": {
-                    "progress": steps_per_subreddit * finished,
-                    "total": steps_per_subreddit * len(niche.subreddits),
+                    "progress": cumulative[finished - 1] if finished else 0,
+                    "total": cumulative[-1] if cumulative else 0,
                 }
             }
         )
@@ -112,14 +168,11 @@ async def run_collect(job: Job, source: PostSource | None = None) -> None:
             if done < finished:
                 continue
             await pause_point(job)
-            posts = await fetch_subreddit_posts(source, subreddit, since, on_step=step)
-            busiest = sorted(
-                (p for p in posts if p.num_comments > 0),
-                key=lambda p: p.num_comments,
-                reverse=True,
-            )[:COMMENT_POSTS_PER_SUBREDDIT]
+            posts = await fetch_subreddit_posts(
+                source, subreddit, starts[subreddit], until=until, on_step=step
+            )
             comments: dict[str, list[Comment]] = {}
-            for post in busiest:
+            for post in await _needing_comments(niche, posts):
                 await pause_point(job)
                 comments[post.reddit_id] = await source.fetch_top_comments(post.reddit_id)
                 await advance(job)
@@ -128,10 +181,11 @@ async def run_collect(job: Job, source: PostSource | None = None) -> None:
                     [_upsert(niche, p, comments.get(p.reddit_id)) for p in posts], ordered=False
                 )
             log.info("Collected %d posts from r/%s", len(posts), subreddit)
-            # Skipped comment lookups still count, so the bar ends exactly at 100%.
-            await Job.find_one(Job.id == job.id).update(
-                {"$set": {"progress": steps_per_subreddit * (done + 1)}}
+            await Niche.get_pymongo_collection().update_one(
+                {"_id": niche.id}, {"$set": {f"collected_through.{subreddit.lower()}": until}}
             )
+            # Skipped comment lookups still count, so the bar ends exactly at 100%.
+            await Job.find_one(Job.id == job.id).update({"$set": {"progress": cumulative[done]}})
             await save_checkpoint(job, done_subreddits=done + 1)
     finally:
         if owns_source:

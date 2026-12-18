@@ -316,3 +316,23 @@ async def test_queries_use_indexes_instead_of_collection_scans(data):
     # No stage of the heavier queries may scan the whole collection.
     for name in ("trends", "pain point posts", "raw posts"):
         assert '"stage": "COLLSCAN"' not in plans[name], name
+
+
+async def test_stats_counts_posts_and_reports_last_collection(make_client, user_a):
+    from app.models import Niche, Post
+
+    niche = await Niche(user_id=user_a.id, name="n", subreddits=["SideProject"]).insert()
+    async with make_client(user_a) as client:
+        empty = (await client.get(f"/niches/{niche.id}/stats")).json()
+        assert empty == {"post_count": 0, "last_collected_at": None}
+
+        for i in range(3):
+            await Post(
+                niche_id=niche.id,
+                reddit_id=f"p{i}",
+                subreddit="SideProject",
+                title="t",
+                created_utc=datetime.now(UTC),
+            ).insert()
+        stats = (await client.get(f"/niches/{niche.id}/stats")).json()
+    assert stats["post_count"] == 3 and stats["last_collected_at"] is not None
