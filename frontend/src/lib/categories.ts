@@ -2,7 +2,7 @@
 // the chips. The six hues are a validated pastel set (lightness band, chroma and color-blind
 // separation checked with the dataviz validator); "Other" is a neutral gray.
 export const CATEGORY_COLORS: Record<string, string> = {
-  'How-to': '#6f9ceb',
+  'How-to': '#a78bda',
   Frustration: '#ec9158',
   'Feature request': '#4fbf9f',
   Complaint: '#d8a43a',
@@ -13,6 +13,6 @@ export const CATEGORY_COLORS: Record<string, string> = {
 
 export const categoryColor = (category: string) => CATEGORY_COLORS[category] ?? CATEGORY_COLORS.Other
 
-// The single-series trend line uses a slightly deeper step of the same blue so a 2px line
+// The single-series trend line uses a slightly deeper step of the accent red so a 2px line
 // clears 3:1 contrast on white.
-export const TREND_COLOR = '#4f82e3'
+export const TREND_COLOR = '#e0707c'
